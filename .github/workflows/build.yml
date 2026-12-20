@@ -1,0 +1,56 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Si gym-assistant-project.zip est à la racine du dépôt, on le décompresse ; sinon on compile le dossier tel quel
+      - name: Préparer les sources
+        run: |
+          if [ -f gym-assistant-project.zip ]; then
+            mkdir -p _src && unzip -oq gym-assistant-project.zip -d _src
+            echo "SRC=_src" >> "$GITHUB_ENV"
+          else
+            echo "SRC=." >> "$GITHUB_ENV"
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+
+      - name: Compiler les 2 APK
+        run: cd "$SRC" && gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Rassembler les APK
+        run: |
+          mkdir -p apk
+          cp "$SRC/mobile/build/outputs/apk/debug/mobile-debug.apk" apk/gym-telephone.apk
+          cp "$SRC/wear/build/outputs/apk/debug/wear-debug.apk" apk/gym-montre.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gym-apk
+          path: apk/*.apk
+
+      - name: Publier dans « Releases » (téléchargement direct)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Dernière version
+          files: apk/*.apk
